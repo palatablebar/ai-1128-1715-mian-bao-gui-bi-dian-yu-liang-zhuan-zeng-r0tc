@@ -1,0 +1,22 @@
+.shell {
+  display: grid;
+  grid-template-columns: minmax(0,1.13fr) minmax(0,1fr) minmax(248px,.84fr);
+  grid-template-areas: 'mast mast nav' 'metrics metrics tools' 'plot plot plot' 'queue detail proof' 'foot foot foot';
+  grid-auto-rows: min-content;
+  gap: 15px;
+  padding: clamp(18px,2.8vw,42px);
+  max-width: 1720px;
+  margin-inline: auto;
+}
+
+
+.nav { display: flex; justify-content: end; gap: 13px; flex-wrap: wrap; align-items: center; }
+.nav-note { display: none; }
+.mast { padding: 13px 0 7px; }
+.tools { justify-self: end; }
+.donation-stacks { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); align-items: start; gap: 15px; }
+.counter-stack { border: 1px solid #e3bed3; background: #faf0f7; border-radius: 12px; padding: 9px; }
+.counter-stack .chart-mark { display: flex; justify-content: space-between; align-items: center; gap: 7px; width: 100%; margin-bottom: 5px; border-radius: 10px; }
+.counter-stack h3 { margin-left: 4px; }
+.kpi { background: #faeff7; border-radius: 36px; padding-inline: 15px; }
+.plot-panel { border: 1px solid #dfb5cf; }
