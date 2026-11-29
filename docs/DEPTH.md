@@ -14,6 +14,7 @@
 | M6 | 工位和容量分派 | pickup_rounds | `src/breadshare/pickup_rounds/service.py` `src/breadshare/pickup_rounds/contracts.py` | `tests/test_pickup_rounds.py` |
 | M7 | 渠道会计和历史效果回放 | donation_balance | `src/breadshare/donation_balance/service.py` `src/breadshare/donation_balance/contracts.py` | `tests/test_donation_balance.py` |
 | M8 | 签发事务、重试与归档 | bakery_registry | `src/breadshare/bakery_registry/service.py` `src/breadshare/bakery_registry/contracts.py` | `tests/test_bakery_registry.py` |
+| M9 | 已签版本复核、读数作废重训与撤回 | handoff_recheck | `src/breadshare/handoff_recheck/service.py` `src/breadshare/handoff_recheck/contracts.py` | `tests/test_handoff_recheck.py` |
 
 ## 边界复核
 
@@ -31,3 +32,9 @@
 | TRAP-19 | 裁决顺序随输入排序变化 | `src/breadshare/pickup_rounds/service.py` | `tests/test_pickup_rounds.py::test_trap_19_priority_is_order_independent` |
 | TRAP-23 | 隔离窗边界被重复归档 | `src/breadshare/closeout_clock/service.py` | `tests/test_closeout_clock.py::test_trap_23_embargo_membership_is_half_open` |
 | TRAP-26 | 旧版本覆盖签发 | `src/breadshare/bakery_registry/service.py` | `tests/test_bakery_registry.py::test_trap_26_stale_version_preserves_signed_document` |
+| TRAP-61 | 作废修订被后补修订顶替，回填可见性优势 | `src/breadshare/closeout_clock/service.py` | `tests/test_handoff_recheck.py::test_voided_training_revision_is_dropped_and_model_retrained` |
+| TRAP-62 | 复核沿用已交接柜的新预测 | `src/breadshare/handoff_recheck/service.py` | `tests/test_handoff_recheck.py::test_recheck_reads_the_original_signed_version_and_keeps_deployed_handoffs` |
+| TRAP-63 | 整单暂停连带撤回仍够货的柜 | `src/breadshare/handoff_recheck/contracts.py` | `tests/test_handoff_recheck.py::test_retained_shelf_survives_a_whole_order_pause` |
+| TRAP-64 | 只看新预测让取货人白跑 | `src/breadshare/handoff_recheck/contracts.py` | `tests/test_handoff_recheck.py::test_insufficient_prediction_withdraws_the_slot` |
+| TRAP-65 | 撤回的交接位被另派 | `src/breadshare/handoff_recheck/service.py` | `tests/test_handoff_recheck.py::test_withdrawn_slot_is_quarantined_and_not_reassigned` |
+| TRAP-66 | 重跑同批复核重复发出撤回 | `src/breadshare/handoff_recheck/service.py` | `tests/test_handoff_recheck.py::test_replaying_the_same_batch_does_not_reissue_withdrawals` |

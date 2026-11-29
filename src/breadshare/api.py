@@ -10,6 +10,8 @@ from .bakery_registry.contracts import PublishError, StalePlan
 from .bakery_registry.export import export_donation_round_csv
 from .bakery_registry.service import compare_donation_register_entries, active_shelf_tags, summarize_donation_register, donation_register_history, sign_donation_round, read_donation_register
 from .bakery_registry.storage import DonationRegister
+from .handoff_recheck.service import RecheckError, handoff_from_payload, preview_recheck, run_recheck, void_from_payload
+from .handoff_recheck.storage import RecheckStore
 from .settings import DEFAULT_BUDGET, TITLE
 from .workflow import DonationRoundDesk
 
@@ -27,9 +29,37 @@ class PublishRequest(BaseModel):
     operator: str = Field(min_length=1, max_length=40)
 
 
-def create_app(donation_round_desk=None, donation_register=None):
+class VoidEntry(BaseModel):
+    key: str = Field(min_length=1, max_length=48)
+    revision: StrictInt = Field(ge=1, le=999)
+    field: str | None = Field(default=None, max_length=24)
+    reason: str | None = Field(default=None, max_length=40)
+
+
+class HandoffEntry(BaseModel):
+    key: str = Field(min_length=1, max_length=48)
+    revision: StrictInt = Field(ge=1, le=999)
+    received_at: str = Field(min_length=1, max_length=40)
+    value: float | None = Field(default=None, ge=0)
+
+
+class RecheckRequest(BaseModel):
+    release_version: StrictInt = Field(ge=1)
+    voided: list[VoidEntry] = Field(default_factory=list, max_length=64)
+    handoffs: list[HandoffEntry] = Field(default_factory=list, max_length=64)
+    operator: str = Field(min_length=1, max_length=40)
+
+
+class RecheckPreviewRequest(BaseModel):
+    release_version: StrictInt = Field(ge=1)
+    voided: list[VoidEntry] = Field(default_factory=list, max_length=64)
+
+
+def create_app(donation_round_desk=None, donation_register=None, recheck_store=None):
     donation_round_desk = donation_round_desk if donation_round_desk is not None else DonationRoundDesk()
-    donation_register = donation_register if donation_register is not None else DonationRegister(Path(os.environ.get('APP_STATE', '.state')) / 'registrar.sqlite3')
+    state = Path(os.environ.get('APP_STATE', '.state'))
+    donation_register = donation_register if donation_register is not None else DonationRegister(state / 'registrar.sqlite3')
+    recheck_store = recheck_store if recheck_store is not None else RecheckStore(state / 'recheck.sqlite3')
     app = FastAPI(title=TITLE, version='1.0.0', description='样例训练、业务裁决与签发登记')
     static = Path(__file__).resolve().parents[2] / 'frontend'
     app.mount('/assets', StaticFiles(directory=static), name='assets')
@@ -192,5 +222,53 @@ def create_app(donation_round_desk=None, donation_register=None):
             raise HTTPException(409, str(exc)) from exc
         except PublishError as exc:
             raise HTTPException(422, str(exc)) from exc
+
+    def _recheck_voids(entries):
+        try:
+            return [void_from_payload(entry.model_dump()) for entry in entries]
+        except (RecheckError, ValueError) as exc:
+            raise HTTPException(422, f'作废读数无效：{exc}') from exc
+
+    def _recheck_handoffs(entries):
+        try:
+            return [handoff_from_payload(entry.model_dump()) for entry in entries]
+        except (RecheckError, ValueError) as exc:
+            raise HTTPException(422, f'交接回执无效：{exc}') from exc
+
+    def _recheck_desk(**kwargs):
+        # Rebuild from the same input packet the live desk was loaded from.
+        return DonationRoundDesk(donation_round_desk.records, **kwargs)
+
+    @app.post('/api/rechecks/preview')
+    def preview_signed_recheck(request: RecheckPreviewRequest):
+        try:
+            return preview_recheck(_recheck_desk, donation_register,
+                                   request.release_version, _recheck_voids(request.voided))
+        except RecheckError as exc:
+            raise HTTPException(404 if str(exc) == 'release_not_found' else 422, str(exc)) from exc
+
+    @app.post('/api/rechecks')
+    def create_recheck(request: RecheckRequest):
+        try:
+            return run_recheck(_recheck_desk, donation_register, recheck_store,
+                               request.release_version, _recheck_voids(request.voided), _recheck_handoffs(request.handoffs),
+                               request.operator)
+        except RecheckError as exc:
+            raise HTTPException(404 if str(exc) == 'release_not_found' else 422, str(exc)) from exc
+
+    @app.get('/api/rechecks')
+    def list_rechecks():
+        items = recheck_store.list()
+        return {'count': len(items), 'items': [{'recheck_id': item['recheck_id'], 'release_version': item['release_version'],
+                                                'created_at': item['created_at'],
+                                                'summary': item['report']['summary'],
+                                                'withdrawn_slots': item['withdrawn_slots']} for item in items]}
+
+    @app.get('/api/rechecks/{recheck_id}')
+    def read_recheck(recheck_id: str):
+        item = recheck_store.read(recheck_id)
+        if item is None:
+            raise HTTPException(404, '未找到复核记录')
+        return item
 
     return app

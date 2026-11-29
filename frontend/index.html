@@ -3,7 +3,7 @@
 <title>面包柜闭店余量转赠</title><link rel="stylesheet" href="/assets/boards.css"><link rel="stylesheet" href="/assets/drawing.css"><link rel="stylesheet" href="/assets/cards.css"><link rel="stylesheet" href="/assets/flows.css"><link rel="stylesheet" href="/assets/ledger.css"><link rel="stylesheet" href="/assets/states.css">
 <script type="module" src="/assets/workbench.js"></script></head>
 <body><main class="shell"><header class="mast"><p class="desk">连锁烘焙门店站长 / 核岭回归</p><h1>面包柜闭店余量转赠</h1></header>
-<nav class="nav" aria-label="工作区"><span class="brand">闭店转赠联</span><a href="#chart">业务分布</a><a href="#queue">闭店交接单</a><a href="#evidence-section">签发记录</a><span class="nav-note">连锁烘焙门店站长</span></nav>
+<nav class="nav" aria-label="工作区"><span class="brand">闭店转赠联</span><a href="#chart">业务分布</a><a href="#queue">闭店交接单</a><a href="#evidence-section">签发记录</a><a href="#recheck-section">已签复核</a><span class="nav-note">连锁烘焙门店站长</span></nav>
 <dl class="kpis" aria-label="计划摘要"><div class="kpi"><dt>已安排</dt><dd id="scheduled">—</dd></div><div class="kpi"><dt>候补</dt><dd id="queued">—</dd></div><div class="kpi"><dt>留置</dt><dd id="held">—</dd></div><div class="kpi"><dt>额度使用</dt><dd id="spent">—</dd></div></dl>
 <section class="tools" aria-label="计划设置">
       <form id="plan-form"><label for="budget">转赠额度</label><input id="budget" name="budget" type="number" min="0" max="150" value="17" required>
@@ -22,4 +22,14 @@
       <div class="panel-head"><h2 id="evidence-heading">转赠签收</h2></div><div class="details" id="evidence"></div>
       <form id="signature"><label><span>签发人</span> <input id="operator" maxlength="40" required autocomplete="name"></label>
         <button class="primary" id="publish" type="submit" disabled>登记签发</button></form><output id="issued" aria-live="polite"></output></section>
+<section class="panel recheck-panel" id="recheck-section" aria-labelledby="recheck-heading">
+      <div class="panel-head"><h2 id="recheck-heading">已签版本复核</h2><small>按原签发版本查各柜还能否交接、凭什么</small></div>
+      <form id="recheck-form"><label><span>签发版本</span> <input id="recheck-version" type="number" min="1" value="1" required></label>
+        <label><span>作废读数</span> <input id="recheck-void" placeholder="单号:修订 逗号分隔" maxlength="400"></label>
+        <button class="primary" id="recheck-preview" type="submit">预览复核</button></form>
+      <p id="recheck-message" role="status"></p>
+      <div class="details" id="recheck-summary"></div>
+      <div class="tools-row"><label><input id="recheck-hide-unchanged" type="checkbox"> 只看需处理单据</label><span id="recheck-history"></span></div>
+      <div class="list-scroll"><ul id="recheck-list"></ul></div>
+      <output id="recheck-issued" aria-live="polite"></output></section>
 <footer class="footer"><span id="version"></span><span>模拟业务单据</span></footer></main></body></html>

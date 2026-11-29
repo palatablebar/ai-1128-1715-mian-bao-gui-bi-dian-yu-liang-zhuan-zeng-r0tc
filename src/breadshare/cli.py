@@ -7,6 +7,7 @@ from .shelf_tags.service import import_shelf_tags
 from .bakery_registry.export import export_donation_round_csv
 from .bakery_registry.service import donation_register_history, sign_donation_round
 from .bakery_registry.storage import DonationRegister
+from .handoff_recheck.storage import RecheckStore
 from .settings import DEFAULT_BUDGET, TITLE
 from .workflow import DonationRoundDesk
 
@@ -32,6 +33,13 @@ def build_parser():
     issue.add_argument('--expect', type=int, required=True)
     issue.add_argument('--document', required=True)
     issue.add_argument('--operator', required=True)
+    recheck = commands.add_parser('recheck', help='按已签版本复核，剔除作废读数并重估余量')
+    recheck.add_argument('--release', type=int, required=True)
+    recheck.add_argument('--void', action='append', default=[], metavar='KEY:REVISION[:FIELD]')
+    recheck.add_argument('--handoff', action='append', default=[], metavar='KEY:REVISION:RECEIVED_AT')
+    recheck.add_argument('--operator', required=True)
+    rechecks = commands.add_parser('rechecks', help='列出已登记复核')
+    rechecks.add_argument('recheck_id', nargs='?')
     return parser
 
 
@@ -45,6 +53,24 @@ def present_plan(donation_round_desk, args):
     return data
 
 
+def parse_voids(entries):
+    from .closeout_clock.contracts import ReadingVoid
+    voids = []
+    for entry in entries:
+        parts = entry.split(':')
+        if len(parts) not in (2, 3):
+            raise ValueError(f'invalid_void:{entry}')
+        key, revision = parts[0], int(parts[1])
+        voids.append(ReadingVoid(key, revision, parts[2] if len(parts) == 3 else 'on_hand'))
+    return tuple(voids)
+
+
+def parse_handoffs(entries):
+    from .handoff_recheck.service import handoff_from_payload
+    return tuple(handoff_from_payload({'key': key, 'revision': int(revision), 'received_at': received})
+                 for key, revision, received in (entry.split(':', 2) for entry in entries))
+
+
 def run(args):
     if args.task == 'check-csv':
         result = import_shelf_tags(args.file.read_text(encoding='utf-8-sig'))
@@ -52,6 +78,21 @@ def run(args):
                 'rejected': [{'line': row.line, 'key': row.key, 'reason': row.reason} for row in result.shelf_tag_rejections]}
     if args.task == 'history':
         return donation_register_history(DonationRegister(args.state))
+    if args.task == 'rechecks':
+        store = RecheckStore(Path(args.state).parent / 'recheck.sqlite3')
+        if args.recheck_id:
+            result = store.read(args.recheck_id)
+            if result is None:
+                raise ValueError('unknown_recheck')
+            return result
+        return {'count': len(store.list()), 'items': [{'recheck_id': item['recheck_id'], 'release_version': item['release_version'],
+                                                      'created_at': item['created_at'],
+                                                      'summary': item['report']['summary']} for item in store.list()]}
+    if args.task == 'recheck':
+        from .handoff_recheck.service import run_recheck
+        factory = (lambda **kwargs: DonationRoundDesk(args.data, **kwargs)) if args.data else (lambda **kwargs: DonationRoundDesk(**kwargs))
+        return run_recheck(factory, DonationRegister(args.state), RecheckStore(Path(args.state).parent / 'recheck.sqlite3'),
+                           args.release, parse_voids(args.void), parse_handoffs(args.handoff), args.operator)
     donation_round_desk = DonationRoundDesk(args.data) if args.data else DonationRoundDesk()
     if args.task == 'inbox':
         return donation_round_desk.survey()

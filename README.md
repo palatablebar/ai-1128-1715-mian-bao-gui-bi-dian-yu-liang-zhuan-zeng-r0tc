@@ -10,7 +10,7 @@ docker compose exec -T app python -m breadshare.cli plan --summary
 docker compose exec -T app pytest -q
 ```
 
-打开 [业务工作台](http://127.0.0.1:19754/)。选一张待办单据看读数、模型依据和去向，修改额度后重算，核对签发结果和 CSV。
+打开 [业务工作台](http://127.0.0.1:19754/)。选一张待办单据看读数、模型依据和去向，修改额度后重算，核对签发结果和 CSV。已签版本可进复核：作废当时的货量读数会剔除对应修订并在同一冻结窗重训，回执照原台账结清，未交接柜按复核证据去留，撤回的交接位不另派。
 
 ## 接口
 
@@ -25,5 +25,7 @@ docker compose exec -T app pytest -q
 | `GET /api/plan.csv` | 导出全量去向 |
 | `POST /api/releases` | 提交 `budget`、`document`、`expected_version`、`operator` 签发 |
 | `GET /api/releases/{version}` | 固定版本的完整计划 |
+| `POST /api/rechecks` | 按已签版本复核；提交作废读数与交接回执，逐柜裁决 |
+| `GET /api/rechecks/{recheck_id}` | 复核证据、重训回验与撤回/结清结果 |
 
 [数据与模型约定](docs/SPEC.md) · [模块与边界](docs/DEPTH.md) · [运行和签发](docs/OPERATIONS.md) · [样例数据](sample_data/README.md)。

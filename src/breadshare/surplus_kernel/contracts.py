@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
 from ..bread_features.contracts import ShelfTagFeatureVector, ShelfTagFeatureReference
+from ..settings import SIGNALS
 
 
 @dataclass(frozen=True, slots=True)

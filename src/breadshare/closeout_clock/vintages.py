@@ -10,8 +10,10 @@ def index_shelf_tags(shelf_tags):
     return ledger
 
 
-def shelf_tag_available_at(versions, moment):
+def shelf_tag_available_at(versions, moment, exclude=frozenset()):
     for donation_round_candidate in versions:
+        if donation_round_candidate.shelf_tag_identity in exclude:
+            continue
         if donation_round_candidate.bakery_received <= moment and donation_round_candidate.counted_at <= moment:
             return donation_round_candidate
     return None

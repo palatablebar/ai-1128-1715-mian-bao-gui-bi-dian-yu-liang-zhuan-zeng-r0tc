@@ -1,7 +1,7 @@
 .shell {
   display: grid;
   grid-template-columns: minmax(0,1.13fr) minmax(0,1fr) minmax(248px,.84fr);
-  grid-template-areas: 'mast mast nav' 'metrics metrics tools' 'plot plot plot' 'queue detail proof' 'foot foot foot';
+  grid-template-areas: 'mast mast nav' 'metrics metrics tools' 'plot plot plot' 'queue detail proof' 'recheck recheck recheck' 'foot foot foot';
   grid-auto-rows: min-content;
   gap: 15px;
   padding: clamp(18px,2.8vw,42px);

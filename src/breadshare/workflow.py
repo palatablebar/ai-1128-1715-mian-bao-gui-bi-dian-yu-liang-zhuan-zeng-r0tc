@@ -19,10 +19,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class DonationRoundDesk:
-    def __init__(self, records=ROOT / 'sample_data', pickup_amendment_window=None):
+    def __init__(self, records=ROOT / 'sample_data', pickup_amendment_window=None, voided_readings=()):
+        self.records = records
         self.pickup_amendment_window = pickup_amendment_window or PickupAmendmentWindow(VALIDATION_START, EVALUATION_END, FREEZE, EMBARGO_HOURS)
         self.shelf_tag_intake, closeout_tallys, self.closeout_tally_rejections = load_shelf_tag_packet(records)
-        self.shelf_tag_population = reconstruct_shelf_tag_history(self.shelf_tag_intake.records, closeout_tallys, self.pickup_amendment_window)
+        self.voided_readings = tuple(voided_readings)
+        self.shelf_tag_population = reconstruct_shelf_tag_history(self.shelf_tag_intake.records, closeout_tallys, self.pickup_amendment_window, self.voided_readings)
         self.surplus_estimate_model = fit(self.shelf_tag_population.surplus_estimate_training)
         self.handoff_check_report = replay_donation_round(self.surplus_estimate_model, self.shelf_tag_population.handoff_check_holdout)
         self.active_shelf_tags = {row.key: row for row in self.shelf_tag_population.active_shelf_tags}

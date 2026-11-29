@@ -6,11 +6,13 @@ from .vintages import index_shelf_tags, shelf_tag_first_arrival, match_closeout_
 from ..settings import HISTORIC_SNAPSHOT_HOURS
 
 
-def reconstruct_shelf_tag_history(shelf_tags, closeout_tallys, pickup_amendment_window: PickupAmendmentWindow):
+def reconstruct_shelf_tag_history(shelf_tags, closeout_tallys, pickup_amendment_window: PickupAmendmentWindow, voided_readings=None):
     ticket_history = index_shelf_tags(shelf_tags)
     calendar = {key: shelf_tag_first_arrival(stream) for key, stream in ticket_history.items()}
     receipt_index = closeout_tally_index(closeout_tallys)
+    voided = {void.shelf_tag_identity for void in (voided_readings or ())}
     donation_round_eligible = {'training': [], 'holdout': [], 'current': []}
+    voided_training = 0
     exclusions = Counter()
     for key in sorted(calendar):
         origin = calendar[key]
@@ -19,11 +21,13 @@ def reconstruct_shelf_tag_history(shelf_tags, closeout_tallys, pickup_amendment_
             exclusions['mixed_phase_revision'] += 1
             continue
         if origin.closeout_round == 'current':
-            last_available = shelf_tag_available_at(versions, pickup_amendment_window.pickup_amendment_frozen_at)
-            if last_available is not None:
-                donation_round_eligible['current'].append(last_available)
-            else:
-                exclusions['future_ticket'] += 1
+            last_available = shelf_tag_available_at(versions, pickup_amendment_window.pickup_amendment_frozen_at,
+                                                    exclude=voided)
+            if last_available is None:
+                exclusions['voided_reading' if any(packet.shelf_tag_identity in voided for packet in versions)
+                           else 'future_ticket'] += 1
+                continue
+            donation_round_eligible['current'].append(last_available)
             continue
         time = origin.counted_at
         if time < pickup_amendment_window.surplus_estimate_fit_end:
@@ -38,6 +42,13 @@ def reconstruct_shelf_tag_history(shelf_tags, closeout_tallys, pickup_amendment_
         if closed_copy is None:
             exclusions['snapshot_absent'] += 1
             continue
+        if closed_copy.shelf_tag_identity in voided:
+            # The snapshot revision used the voided reading. Drop the sample instead of
+            # substituting the later correction, which was not visible at prediction time.
+            exclusions['voided_reading'] += 1
+            if bucket == 'training':
+                voided_training += 1
+            continue
         response, problem = match_closeout_tally(closed_copy, receipt_index, stop)
         if problem:
             exclusions[problem] += 1
@@ -46,7 +57,8 @@ def reconstruct_shelf_tag_history(shelf_tags, closeout_tallys, pickup_amendment_
     order = lambda example: (example.shelf_tag.counted_at, example.shelf_tag.key)
     surplus_estimate_training = tuple(sorted(donation_round_eligible['training'], key=order))
     verification = tuple(sorted(donation_round_eligible['holdout'], key=order))
-    return ShelfTagWindowedPopulation(surplus_estimate_training, verification, tuple(donation_round_eligible['current']), dict(exclusions), pickup_amendment_window)
+    return ShelfTagWindowedPopulation(surplus_estimate_training, verification, tuple(donation_round_eligible['current']), dict(exclusions),
+                                      pickup_amendment_window, exclusion_counts={'training': voided_training})
 
 
 def trace_pickup_amendment(shelf_tag_population: ShelfTagWindowedPopulation, key: str):

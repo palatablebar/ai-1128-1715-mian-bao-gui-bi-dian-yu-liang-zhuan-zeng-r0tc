@@ -165,4 +165,89 @@ $('signature').addEventListener('submit', async event => {
     $('publish').disabled = preview.plan.audit.counts.scheduled===0;
   }
 });
+
+const decisionNames = {settled:'已交接结清', retained:'保留交接', withdrawn:'撤回交接位', unchanged:'维持原判'};
+const decisionReasons = {
+  handoff_confirmed:'回执与原签发修订一致', surplus_covers_demand:'重估保守下界仍覆盖取货需求',
+  conservative_floor_below_demand:'重估保守下界不足交接待取', no_remaining_stock:'重估已无余量',
+  reading_voided:'读数作废后无可用修订', insufficient_readings:'关键读数缺失', outlying_signals:'多项读数超出历史范围',
+  unknown_or_sparse_cohort:'分类样本不足', local_baseline_better:'该类使用历史基线', baseline_better:'使用历史基线',
+  holdout_too_small:'回验样本不足', requires_evidence:'读数待补查',
+};
+const decisionReason = value => decisionReasons[value] || value;
+let lastRecheck;
+
+function voidEntries(){
+  const text = $('recheck-void').value.trim();
+  if(!text) return [];
+  return text.split(/[,，\s]+/).filter(Boolean).map(token => {
+    const [key, revision] = token.split(':');
+    if(!key || !revision) throw new Error('作废读数格式应为 单号:修订。');
+    return {key, revision: Number(revision)};
+  });
+}
+
+function renderRecheck(data){
+  const summary = node('dl');
+  pair(summary, '复核结论', data.preview ? '预览（未登记）' : '已登记');
+  pair(summary, '已交接结清 / 保留', `${data.summary.settled} / ${data.summary.retained}`);
+  pair(summary, '撤回交接位', `${data.summary.withdrawn_slots}（不另派）`);
+  pair(summary, '重训样本', `${data.dataset.training}（剔除作废 ${data.dataset.excluded.voided_reading || 0}）`);
+  pair(summary, '回验可用', data.model_validated ? '是' : '否（按历史基线排队）');
+  $('recheck-summary').replaceChildren(summary);
+  $('recheck-list').replaceChildren();
+  for(const item of filteredRecheck(data.dispositions)){
+    const line = node('li');
+    const badge = node('span', decisionNames[item.decision], `badge ${item.decision}`);
+    const detail = item.reestimated
+      ? `原估 ${format(item.signed.forecast)} → 重估 ${format(item.reestimated.forecast)}（下界 ${format(item.reestimated.lower)}，需求 ${item.reestimated.demand}）`
+      : `原估 ${format(item.signed.forecast)}（需求 ${item.signed.demand}）`;
+    const row = node('div', null, 'ticket');
+    const identity = node('span', null, 'object');
+    identity.append(node('strong', item.key), node('small', `${item.area} · ${item.cohort}`));
+    row.append(identity, node('span', detail, 'reading'), badge);
+    line.append(row);
+    line.title = decisionReason(item.reason);
+    $('recheck-list').append(line);
+  }
+}
+
+function filteredRecheck(dispositions){
+  return dispositions.filter(item => !$('recheck-hide-unchanged').checked || item.decision !== 'unchanged');
+}
+
+async function previewRecheck(){
+  let voided;
+  try { voided = voidEntries(); } catch(error) { $('recheck-message').textContent = error.message; return; }
+  const version = Number($('recheck-version').value);
+  $('recheck-message').textContent = '正在重训…';
+  try {
+    const data = await api('/api/rechecks/preview',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({release_version: version, voided})});
+    lastRecheck = data;
+    renderRecheck(data);
+    $('recheck-message').textContent = '预览完成，确认后再登记复核。';
+  } catch(error){
+    $('recheck-message').textContent = error.message;
+  }
+}
+
+async function loadRechecks(){
+  try {
+    const listed = await api('/api/rechecks');
+    $('recheck-history').textContent = listed.count ? `最近复核 ${listed.items.length} 批` : '尚无已登记复核';
+  } catch(error){
+    $('recheck-history').textContent = '';
+  }
+}
+
+$('recheck-form').addEventListener('submit', event => {
+  event.preventDefault();
+  previewRecheck();
+});
+$('recheck-hide-unchanged').addEventListener('change', () => {
+  if(lastRecheck) renderRecheck(lastRecheck);
+});
+loadRechecks();
+
 refresh($('budget').value);
